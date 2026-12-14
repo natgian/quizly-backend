@@ -8,12 +8,12 @@ from auth_app.api.serializers import RegistrationSerializer
 
 
 class RegistrationView(APIView):
-    """"""
+    """View for user registration."""
 
     permission_classes = [AllowAny]
 
     def post(self, request):
-        """"""
+        """Handle POST requests for user registration."""
         serializer = RegistrationSerializer(data=request.data)
 
         if serializer.is_valid():
