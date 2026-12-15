@@ -1,10 +1,10 @@
 from rest_framework import status
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from rest_framework.views import APIView
 
-
-from auth_app.api.serializers import RegistrationSerializer
+from auth_app.api.serializers import RegistrationSerializer, CustomTokenObtainPairSerializer
 
 
 class RegistrationView(APIView):
@@ -21,3 +21,88 @@ class RegistrationView(APIView):
             return Response({"detail": "User created successfully!"}, status=status.HTTP_201_CREATED)
         else:
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class LoginView(TokenObtainPairView):
+    """View for obtaining JWT tokens and setting them in cookies."""
+
+    serializer_class = CustomTokenObtainPairSerializer
+
+    def post(self, request, *args, **kwargs):
+        """Handle POST requests for obtaining JWT tokens and setting them in cookies."""
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        access = serializer.validated_data["access"]
+        refresh = serializer.validated_data["refresh"]
+        user_data = serializer.validated_data["user"]
+
+        response = Response(
+            {
+                "detail": "Login successfully!",
+                "user": user_data,
+            }
+        )
+
+        response.set_cookie(
+            key="access_token",
+            value=access,
+            httponly=True,
+            secure=True,
+            samesite="Lax",
+        )
+
+        response.set_cookie(
+            key="refresh_token",
+            value=refresh,
+            httponly=True,
+            secure=True,
+            samesite="Lax",
+        )
+
+        return response
+
+
+class CookieTokenRefreshView(TokenRefreshView):
+    """View for refreshing JWT tokens and updating the access token in cookies."""
+
+    def post(self, request, *args, **kwargs):
+        """Handle POST requests for refreshing JWT tokens and updating the access token in cookies."""
+        refresh_token = request.COOKIES.get("refresh_token")
+
+        if refresh_token is None:
+            return Response(
+                {"detail": "Refresh token not found"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        serializer = self.get_serializer(data={"refresh": refresh_token})
+
+        try:
+            serializer.is_valid(raise_exception=True)
+        except (TokenError, ValidationError):
+            return Response(
+                {"detail": "Refresh token is invalid"},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+
+        access_token = serializer.validated_data.get("access")
+
+        response = Response({"detail": "Token refreshed"})
+
+        response.set_cookie(
+            key="access_token",
+            value=access_token,
+            httponly=True,
+            secure=True,
+            samesite="Lax",
+        )
+
+        return response
+
+
+class TestAutheticatedView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response({"message": "Welcome!"})

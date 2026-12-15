@@ -1,5 +1,6 @@
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 User = get_user_model()
 
@@ -44,3 +45,19 @@ class RegistrationSerializer(serializers.ModelSerializer):
         """Create a new user instance after removing the confirmed password from the validated data."""
         validated_data.pop("confirmed_password")
         return User.objects.create_user(**validated_data)
+
+
+class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
+    """Custom serializer for obtaining JWT tokens with additional user information."""
+
+    def validate(self, attrs):
+        data = super().validate(attrs)
+
+        data["detail"] = "Login successfully!"
+        data["user"] = {
+            "id": self.user.id,
+            "username": self.user.username,
+            "email": self.user.email,
+        }
+
+        return data
