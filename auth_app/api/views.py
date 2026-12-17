@@ -3,6 +3,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from rest_framework.views import APIView
 
@@ -102,6 +103,33 @@ class CookieTokenRefreshView(TokenRefreshView):
             secure=True,
             samesite="Lax",
         )
+
+        return response
+
+
+class LogoutView(APIView):
+    """View for logging out users and blacklisting the refresh token."""
+
+    def post(self, request):
+        """Handle POST requests for logging out users and blacklisting the refresh token."""
+        refresh_token = request.COOKIES.get("refresh_token")
+
+        response = Response(
+            {
+                "detail": "Log-Out successfully! All Tokens will be deleted. Refresh token is now invalid.",
+            },
+            status=status.HTTP_200_OK,
+        )
+
+        if refresh_token:
+            try:
+                token = RefreshToken(refresh_token)
+                token.blacklist()
+            except TokenError:
+                pass
+
+        response.delete_cookie(key="access_token", samesite="Lax")
+        response.delete_cookie(key="refresh_token", samesite="Lax")
 
         return response
 

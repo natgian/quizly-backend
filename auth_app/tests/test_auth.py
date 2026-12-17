@@ -2,6 +2,7 @@ from django.contrib.auth import get_user_model
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
+from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
 
 User = get_user_model()
 
@@ -139,3 +140,63 @@ class LoginTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
         self.assertEqual(response.data, {"detail": "Refresh token is invalid"})
+
+
+class LogoutTests(APITestCase):
+    """Tests for the user logout endpoint and JWT token blacklisting."""
+
+    def setUp(self):
+        """Set up the test case by defining the URL for login and creating a test user."""
+        self.login_url = reverse("login")
+        self.logout_url = reverse("logout")
+        self.refresh_url = reverse("token_refresh")
+        self.user = User.objects.create_user(
+            username="testuser",
+            email="testuser@mail.com",
+            password="password123",
+        )
+
+    def test_logout_200_success_blacklist_token(self):
+        """Ensure that the logout endpoint works correctly, blacklists the refresh token and deletes the cookies."""
+        user_data = {"username": self.user.username, "password": "password123"}
+
+        login_response = self.client.post(self.login_url, user_data, format="json")
+        self.assertEqual(login_response.status_code, status.HTTP_200_OK)
+
+        logout_response = self.client.post(self.logout_url, format="json")
+
+        self.assertEqual(logout_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(logout_response.data, {"detail": "Log-Out successfully! All Tokens will be deleted. Refresh token is now invalid."})
+
+        # Cookies have been cleared and set to max-age=0
+        self.assertEqual(logout_response.cookies["access_token"].value, "")
+        self.assertEqual(logout_response.cookies["refresh_token"].value, "")
+        self.assertEqual(logout_response.cookies["access_token"]["max-age"], 0)
+        self.assertEqual(logout_response.cookies["refresh_token"]["max-age"], 0)
+
+        # Check if the token is actually on the blacklist
+        self.assertEqual(BlacklistedToken.objects.count(), 1)
+
+    def test_logout_401_fail_not_authenticated(self):
+        """Ensure that the logout endpoint returns a 401 status code when the user is not authenticated."""
+        response = self.client.post(self.logout_url, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(BlacklistedToken.objects.count(), 0)
+
+    def test_logout_401_fail_blacklisted_refresh_token(self):
+        """Ensure that the logout endpoint returns a 401 status code when the refresh token is already blacklisted."""
+        user_data = {"username": self.user.username, "password": "password123"}
+
+        login_response = self.client.post(self.login_url, user_data, format="json")
+        self.assertEqual(login_response.status_code, status.HTTP_200_OK)
+
+        old_refresh_token = login_response.cookies["refresh_token"].value
+
+        logout_response = self.client.post(self.logout_url, format="json")
+        self.assertEqual(logout_response.status_code, status.HTTP_200_OK)
+
+        self.client.cookies["refresh_token"] = old_refresh_token
+
+        refresh_response = self.client.post(self.refresh_url, format="json")
+        self.assertEqual(refresh_response.status_code, status.HTTP_401_UNAUTHORIZED)
