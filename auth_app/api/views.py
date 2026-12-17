@@ -29,6 +29,7 @@ class LoginView(TokenObtainPairView):
     """View for obtaining JWT tokens and setting them in cookies."""
 
     serializer_class = CustomTokenObtainPairSerializer
+    permission_classes = [AllowAny]
 
     def post(self, request, *args, **kwargs):
         """Handle POST requests for obtaining JWT tokens and setting them in cookies."""
@@ -68,6 +69,8 @@ class LoginView(TokenObtainPairView):
 class CookieTokenRefreshView(TokenRefreshView):
     """View for refreshing JWT tokens and updating the access token in cookies."""
 
+    permission_classes = [AllowAny]
+
     def post(self, request, *args, **kwargs):
         """Handle POST requests for refreshing JWT tokens and updating the access token in cookies."""
         refresh_token = request.COOKIES.get("refresh_token")
@@ -104,7 +107,6 @@ class CookieTokenRefreshView(TokenRefreshView):
 
 
 class TestAutheticatedView(APIView):
-    permission_classes = [IsAuthenticated]
 
     def get(self, request):
         return Response({"message": "Welcome!"})
