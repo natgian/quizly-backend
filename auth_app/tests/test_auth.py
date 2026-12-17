@@ -61,3 +61,81 @@ class RegistrationTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(User.objects.count(), 1)
+
+
+class LoginTests(APITestCase):
+    """Tests for the user login endpoint and JWT token handling."""
+
+    def setUp(self):
+        """Set up the test case by defining the URL for login and creating a test user."""
+        self.login_url = reverse("login")
+        self.refresh_url = reverse("token_refresh")
+        self.user = User.objects.create_user(
+            username="testuser",
+            email="testuser@mail.com",
+            password="password123",
+        )
+
+    def test_login_200_success_sets_httponly_cookies(self):
+        """Ensure login sets an HttpOnly cookie and returns a 200 status code on success."""
+        user_data = {"username": self.user.username, "password": "password123"}
+
+        response = self.client.post(self.login_url, user_data, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        expected_data = {
+            "detail": "Login successfully!",
+            "user": {
+                "id": self.user.id,
+                "username": self.user.username,
+                "email": self.user.email,
+            },
+        }
+
+        self.assertEqual(expected_data, response.data)
+        self.assertIn("access_token", response.cookies)
+        self.assertIn("refresh_token", response.cookies)
+        self.assertTrue(response.cookies["access_token"]["httponly"])
+        self.assertTrue(response.cookies["refresh_token"]["httponly"])
+
+    def test_login_401_fail_invalid_credentials(self):
+        """Ensure login fails with a 401 status code when invalid credentials are provided."""
+        self.user_data = {"username": self.user.username, "password": "wrongPassword"}
+
+        response = self.client.post(self.login_url, self.user_data, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(response.data["detail"], "No active account found with the given credentials")
+        self.assertNotIn("access_token", response.cookies)
+        self.assertNotIn("refresh_token", response.cookies)
+
+    def test_token_refresh_200_success(self):
+        """Ensure that the token refresh endpoint works correctly and sets a new access token in the cookies."""
+        self.user_data = {"username": self.user.username, "password": "password123"}
+
+        login_response = self.client.post(self.login_url, self.user_data, format="json")
+
+        self.assertEqual(login_response.status_code, status.HTTP_200_OK)
+
+        refresh_response = self.client.post(self.refresh_url, format="json")
+
+        self.assertEqual(refresh_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(refresh_response.data["detail"], "Token refreshed")
+        self.assertIn("access_token", refresh_response.cookies)
+        self.assertTrue(refresh_response.cookies["access_token"]["httponly"])
+
+    def test_token_refresh_401_fail_missing_cookie(self):
+        """Ensure that the token refresh endpoint returns a 401 status code when the refresh token cookie is missing."""
+        response = self.client.post(self.refresh_url, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(response.data, {"detail": "Refresh token not found"})
+
+    def test_token_refresh_401_fail_invalid_token(self):
+        """Ensure that the token refresh endpoint returns a 401 status code when an invalid refresh token is provided."""
+        self.client.cookies["refresh_token"] = "invalidToken"
+        response = self.client.post(self.refresh_url, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(response.data, {"detail": "Refresh token is invalid"})
