@@ -1,7 +1,11 @@
-from django.urls import path
+from django.urls import path, include
+from rest_framework.routers import SimpleRouter
 
-from quiz_app.api.views import QuizListView
+from quiz_app.api.views import QuizViewSet
+
+router = SimpleRouter()
+router.register(r"quizzes", QuizViewSet, basename="quiz")
 
 urlpatterns = [
-    path("quizzes/", QuizListView.as_view(), name="quizzes"),
+    path("", include(router.urls)),
 ]

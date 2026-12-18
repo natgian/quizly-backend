@@ -1,11 +1,11 @@
-from rest_framework import generics
+from rest_framework import viewsets
 
 from quiz_app.models import Quiz
 from quiz_app.api.serializers import QuizSerializer
 
 
-class QuizListView(generics.ListAPIView):
-    """View to list quizzes owned by the authenticated user, including their associated questions."""
+class QuizViewSet(viewsets.ModelViewSet):
+    """ViewSet for managing quizzes, allowing users to perform CRUD operations on their quizzes."""
 
     queryset = Quiz.objects.all()
     serializer_class = QuizSerializer

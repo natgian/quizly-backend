@@ -13,7 +13,7 @@ class QuizListTests(APITestCase):
 
     def setUp(self):
         """Set up the test case by creating a user and authenticating the client."""
-        self.url = reverse("quizzes")
+        self.url = reverse("quiz-list")
         self.user1 = User.objects.create_user(
             username="testuser1",
             email="testuser1@mail.com",
