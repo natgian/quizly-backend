@@ -1,9 +1,11 @@
+from django.conf import settings
 from django.db import models
 
 
 class Quiz(models.Model):
     """Model representing a quiz."""
 
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, related_name="quizzes", on_delete=models.CASCADE)
     title = models.CharField(max_length=255)
     description = models.TextField(max_length=500)
     created_at = models.DateTimeField(auto_now_add=True)
