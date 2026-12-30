@@ -4,8 +4,11 @@ import tempfile
 import uuid
 from urllib.parse import parse_qs, urlparse
 
-from rest_framework.exceptions import ValidationError
+from django.conf import settings
 
+from rest_framework.exceptions import APIException, ValidationError
+
+import whisper
 import yt_dlp
 
 VIDEO_ID_RE = re.compile(r"[A-Za-z0-9_-]{11}")
@@ -59,3 +62,15 @@ def download_youtube_audio(url):
             return ydl.prepare_filename(info)
     except yt_dlp.utils.DownloadError as error:
         raise ValidationError("Could not download audio from Youtube URL") from error
+
+
+def transcribe_audio(file_path):
+    """Transcribe the audio file at the given file path using the Whisper model."""
+    model = whisper.load_model(settings.WHISPER_MODEL)
+
+    try:
+        result = model.transcribe(file_path)
+    except RuntimeError as error:
+        raise APIException("Could not transcribe audio") from error
+
+    return result["text"]

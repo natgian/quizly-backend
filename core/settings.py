@@ -160,3 +160,5 @@ SIMPLE_JWT = {
 CORS_ALLOWED_ORIGINS = os.getenv("CORS_ALLOWED_ORIGINS", "http://127.0.0.1:5000").split(",")
 
 CORS_ALLOW_CREDENTIALS = True
+
+WHISPER_MODEL = os.getenv("WHISPER_MODEL", "small")
