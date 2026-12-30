@@ -1,3 +1,5 @@
+import json
+import logging
 import os
 import re
 import tempfile
@@ -8,10 +10,38 @@ from django.conf import settings
 
 from rest_framework.exceptions import APIException, ValidationError
 
+from google import genai
 import whisper
 import yt_dlp
 
+logger = logging.getLogger(__name__)
+
 VIDEO_ID_RE = re.compile(r"[A-Za-z0-9_-]{11}")
+
+QUIZ_PROMPT = """
+                Based on the following transcript, generate a quiz in valid JSON format. The quiz must follow this exact structure:
+                {{
+                    "title": "Create a concise quiz title based on the topic of the transcript.",
+                    "description": "Summarize the transcript in no more than 150 characters. Do not include any quiz questions or answers.",
+                    "questions": [
+                        {{
+                            "question_title": "The question goes here.",
+                            "question_options": ["Option A", "Option B", "Option C", "Option D"],
+                            "answer": "The correct answer from the above options"
+                        }},
+                        ...
+                        (exactly 10 questions)
+                    ]
+                }}
+
+                Requirements:
+                - Each question must have exactly 4 distinct answer options.
+                - Only one correct answer is allowed per question, and it must be present in 'question_options'.
+                - The output must be valid JSON and parsable as-is (e.g., using Python's json.loads).
+                - Do not include explanations, comments, or any text outside the JSON.
+
+                Use this transcript: {transcript}
+                """
 
 
 def extract_video_id(url):
@@ -74,3 +104,36 @@ def transcribe_audio(file_path):
         raise APIException("Could not transcribe audio") from error
 
     return result["text"]
+
+
+def generate_quiz_from_transcript(transcript):
+    """Generate a quiz based on the provided transcript using the Gemini API."""
+    client = genai.Client()
+    prompt = QUIZ_PROMPT.format(transcript=transcript)
+
+    try:
+        interaction = client.interactions.create(
+            model="gemini-fehler-test",
+            input=prompt,
+            store=False,
+        )
+    except Exception as error:
+        logger.exception("Gemini request failed")
+        raise APIException("Could not generate quiz") from error
+
+    try:
+        return json.loads(interaction.output_text)
+    except json.JSONDecodeError as error:
+        raise APIException("Gemini returned invalid JSON") from error
+
+
+def create_quiz_from_url(url):
+    """Create a quiz from a Youtube URL by downloading the audio, transcribing it and generating a quiz based on the transcript."""
+    path = download_youtube_audio(normalize_youtube_url(url))
+
+    try:
+        transcript = transcribe_audio(path)
+    finally:
+        os.remove(path)
+
+    return generate_quiz_from_transcript(transcript)
